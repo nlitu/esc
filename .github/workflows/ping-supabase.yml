@@ -2,8 +2,12 @@ name: Ping Supabase
 
 on:
   schedule:
-    - cron: '0 0 * * *'   # setiap hari, 00:00 UTC
+    # Jam sepi (bukan tepat 00:00) supaya tidak ikut kena antrean/skip GitHub
+    - cron: '17 3 * * *'   # setiap hari, 03:17 UTC
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   ping:
@@ -15,3 +19,18 @@ jobs:
             "https://tzaodcawtvrznkrxbetx.supabase.co/rest/v1/students?select=*&limit=1" \
             -H "apikey: ${{ secrets.SUPABASE_ANON_KEY }}" \
             -H "Authorization: Bearer ${{ secrets.SUPABASE_ANON_KEY }}"
+
+  # GitHub otomatis menonaktifkan workflow terjadwal setelah 60 hari repo
+  # tanpa aktivitas. Job ini meng-"enable" ulang workflow ini setiap run,
+  # sehingga hitungan 60 hari di-reset dan workflow tidak pernah disabled.
+  keepalive:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Reset timer 60 hari
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --method PUT \
+            "repos/${{ github.repository }}/actions/workflows/ping-supabase.yml/enable"
