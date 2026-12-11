@@ -943,6 +943,9 @@
   .nilai-info{ background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:12px 14px; margin-bottom:16px; font-size:12px; color:var(--text); line-height:1.55; }
   .nilai-info b.t{ font-family:'Poppins',sans-serif; font-size:12px; color:var(--primary); display:block; margin-bottom:6px; }
   .nilai-info ul{ margin:6px 0 0; padding-left:18px; }
+
+  .export-excel-btn{ background:#1D6F42 !important; color:#fff !important; margin-bottom:10px; box-shadow:0 2px 8px rgba(29,111,66,.3); }
+  .export-excel-btn:hover{ background:#15532F !important; }
 </style>
 </head>
 <body>
@@ -1053,6 +1056,7 @@
         </ul>
       </div>
       <button class="btn export-pdf-btn" onclick="exportRekapPDF()">📄 Export ke PDF</button>
+      <button class="btn export-excel-btn" onclick="exportRekapExcel()">📊 Export ke Excel</button>
       <button class="btn delete-rekap-btn" onclick="deleteRekap()">🗑️ Hapus Rekap</button>
       <div style="overflow-x:auto;">
         <table class="rekap-table" id="rekapTable">
@@ -1165,6 +1169,7 @@
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.3/dist/jspdf.plugin.autotable.min.js"></script>
 
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 <script type="module">
   import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
   import * as XLSX from 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/+esm';
@@ -1577,7 +1582,7 @@
       </tr>`;
     }).join('');
 
-    lastRekapData = { studentData, counts, totals, group: filterAtRequest, dateFrom, dateTo };
+    lastRekapData = { studentData, counts, totals, group: filterAtRequest, dateFrom, dateTo, attData: attData||[] };
     applySearch('rekap');
 
     if(reloadBtn) reloadBtn.classList.remove('loading');
@@ -1752,6 +1757,408 @@
     }catch(err){
       console.error('Export PDF error:', err);
       showToast("Gagal membuat PDF: " + (err && err.message ? err.message : err));
+    }
+  };
+
+  // ---------- EXPORT EXCEL ----------
+  window.exportRekapExcel = async function(){
+    if(!supabase){ showToast("Supabase belum terhubung."); return; }
+    if(!lastRekapData){ await loadRekap(); }
+    if(!lastRekapData || !lastRekapData.studentData || lastRekapData.studentData.length===0){
+      showToast("Tidak ada data rekap untuk diekspor.");
+      return;
+    }
+    const ExcelJSLib = window.ExcelJS;
+    if(!ExcelJSLib){
+      showToast("Gagal membuat Excel: pustaka ExcelJS belum termuat. Cek koneksi internet lalu muat ulang halaman.");
+      return;
+    }
+
+    try{
+      showToast("Membuat file Excel...");
+      const { studentData, counts, totals, group, dateFrom, dateTo } = lastRekapData;
+      const attData = lastRekapData.attData || [];
+
+      // ---- konstanta tampilan ----
+      const NAVY='FF1B2A54', GOLD='FFB08D57', BORDER='FFD5DAE5', ZEBRA='FFF7F8FB', WHITE='FFFFFFFF';
+      const ST_COLOR = { hadir:'FF3F7D5C', ijin:'FF3B6EA8', sakit:'FF7A5AAE', alpha:'FFB5495B', terlambat:'FFB8862F' };
+      const ST_SOFT  = { hadir:'FFE4F1EA', ijin:'FFE5EDF6', sakit:'FFEEE7F6', alpha:'FFF7E6E9', terlambat:'FFF5EEDF' };
+      const ST_NAME  = { hadir:'Hadir', ijin:'Ijin', sakit:'Sakit', alpha:'Alpha', terlambat:'Terlambat' };
+      const ST_CODE  = { hadir:'H', ijin:'I', sakit:'S', alpha:'A', terlambat:'T' };
+      const thin = { style:'thin', color:{ argb:BORDER } };
+      const box = { top:thin, left:thin, bottom:thin, right:thin };
+      const fill = argb => ({ type:'pattern', pattern:'solid', fgColor:{ argb } });
+      const colL = n => { let s=''; while(n>0){ const m=(n-1)%26; s=String.fromCharCode(65+m)+s; n=Math.floor((n-1)/26); } return s; };
+      const isoToDate = iso => { const p=String(iso).split('-'); return new Date(Date.UTC(+p[0], +p[1]-1, +p[2])); };
+      const FONT = 'Calibri';
+
+      const groupLabel = group === 'ALL' ? 'Semua Kelompok' : ('Kelompok ' + group);
+      let periodeLabel = 'Semua Tanggal';
+      if(dateFrom && dateTo) periodeLabel = formatTglIndo(dateFrom) + ' s/d ' + formatTglIndo(dateTo);
+      else if(dateFrom) periodeLabel = 'Sejak ' + formatTglIndo(dateFrom);
+      else if(dateTo) periodeLabel = 'Sampai ' + formatTglIndo(dateTo);
+      const dicetak = new Date().toLocaleString('id-ID');
+
+      const wb = new ExcelJSLib.Workbook();
+      wb.creator = 'English Study Club - SMAN 1 Sumpiuh';
+      wb.created = new Date();
+
+      // logo (opsional)
+      let logoId = null;
+      try{
+        const logoImg = document.querySelector('.login-mark img');
+        if(logoImg && logoImg.src && logoImg.src.indexOf('base64,') > -1){
+          logoId = wb.addImage({ base64: logoImg.src.split('base64,')[1], extension: 'png' });
+        }
+      }catch(e){ /* lanjut tanpa logo */ }
+
+      // fungsi pembuat judul untuk tiap sheet
+      function buildTitle(ws, lastCol, title){
+        ws.mergeCells(`B1:${colL(lastCol)}1`);
+        ws.mergeCells(`B2:${colL(lastCol)}2`);
+        const t = ws.getCell('B1');
+        t.value = title;
+        t.font = { name:FONT, size:18, bold:true, color:{ argb:NAVY } };
+        t.alignment = { vertical:'middle', horizontal:'left', indent:1 };
+        const s = ws.getCell('B2');
+        s.value = 'English Study Club - SMAN 1 Sumpiuh';
+        s.font = { name:FONT, size:11, color:{ argb:'FF6B7690' } };
+        s.alignment = { vertical:'middle', horizontal:'left', indent:1 };
+        ws.getRow(1).height = 30;
+        ws.getRow(2).height = 20;
+        ws.getRow(3).height = 8;
+        for(let c=1;c<=lastCol;c++){
+          ws.getCell(3,c).border = { top:{ style:'medium', color:{ argb:GOLD } } };
+        }
+        if(logoId !== null){
+          ws.addImage(logoId, { tl:{ col:0.15, row:0.1 }, ext:{ width:46, height:46 } });
+        }
+      }
+
+      // ================== SHEET 1: REKAP ==================
+      const n = studentData.length;
+      const R_HEAD = 8, R_FIRST = 9, R_LAST = 8 + n, R_TOTAL = R_LAST + 1;
+      const wsR = wb.addWorksheet('Rekap Kehadiran', {
+        views:[{ state:'frozen', xSplit:2, ySplit:R_HEAD, showGridLines:false }],
+        pageSetup:{ orientation:'landscape', paperSize:9, fitToPage:true, fitToWidth:1, fitToHeight:0, margins:{ left:0.4, right:0.4, top:0.5, bottom:0.5, header:0.3, footer:0.3 } }
+      });
+      wsR.columns = [
+        { width:7 }, { width:30 }, { width:11 }, { width:10 },
+        { width:9 }, { width:9 }, { width:9 }, { width:9 }, { width:11 },
+        { width:12 }, { width:13 }, { width:15 }, { width:75 }
+      ];
+      const LASTC = 13;
+      buildTitle(wsR, LASTC, 'REKAP KEHADIRAN SISWA');
+
+      // info periode
+      const infoRows = [['Kelompok', groupLabel], ['Periode', periodeLabel], ['Dicetak', dicetak]];
+      infoRows.forEach((r,i)=>{
+        const row = 4+i;
+        wsR.getCell(`B${row}`).value = r[0];
+        wsR.getCell(`B${row}`).font = { name:FONT, size:11, bold:true, color:{ argb:NAVY } };
+        wsR.mergeCells(`C${row}:H${row}`);
+        wsR.getCell(`C${row}`).value = r[1];
+        wsR.getCell(`C${row}`).font = { name:FONT, size:11 };
+        wsR.getCell(`C${row}`).alignment = { horizontal:'left' };
+      });
+      // ringkasan nilai (kanan)
+      const sumRows = [
+        ['Jumlah Anggota', n, null],
+        ['Nilai Sangat Baik', `COUNTIF(L${R_FIRST}:L${R_LAST},"Sangat Baik")`, 'hadir'],
+        ['Nilai Baik', `COUNTIF(L${R_FIRST}:L${R_LAST},"Baik")`, 'ijin']
+      ];
+      sumRows.forEach((r,i)=>{
+        const row = 4+i;
+        wsR.mergeCells(`J${row}:K${row}`);
+        const lb = wsR.getCell(`J${row}`);
+        lb.value = r[0];
+        lb.font = { name:FONT, size:11, bold:true, color:{ argb:NAVY } };
+        lb.alignment = { horizontal:'right' };
+        const vc = wsR.getCell(`L${row}`);
+        if(typeof r[1] === 'string'){
+          const cnt = studentData.filter(s=> hitungNilai(counts[s.id]).label === (i===1?'Sangat Baik':'Baik')).length;
+          vc.value = { formula:r[1], result:cnt };
+        }else{
+          vc.value = r[1];
+        }
+        vc.font = { name:FONT, size:12, bold:true, color:{ argb: r[2] ? ST_COLOR[r[2]] : NAVY } };
+        vc.alignment = { horizontal:'center' };
+        vc.fill = fill(r[2] ? ST_SOFT[r[2]] : 'FFE3E7F4');
+        vc.border = box;
+      });
+
+      // header tabel
+      const heads = ['No','Nama','Kelas','Kelompok','Hadir','Ijin','Sakit','Alpha','Terlambat','Total Pertemuan','% Kehadiran','Nilai','Deskripsi'];
+      const headKey = [null,null,null,null,'hadir','ijin','sakit','alpha','terlambat',null,null,null,null];
+      heads.forEach((h,i)=>{
+        const c = wsR.getCell(R_HEAD, i+1);
+        c.value = h;
+        c.font = { name:FONT, size:11, bold:true, color:{ argb:WHITE } };
+        c.fill = fill(headKey[i] ? ST_COLOR[headKey[i]] : NAVY);
+        c.alignment = { horizontal:'center', vertical:'middle', wrapText:true };
+        c.border = box;
+      });
+      wsR.getRow(R_HEAD).height = 34;
+
+      // data
+      const B = BOBOT_STATUS;
+      studentData.forEach((s, idx)=>{
+        const r = R_FIRST + idx;
+        const c = counts[s.id];
+        const nl = hitungNilai(c);
+        const total = STATUSES.reduce((a,st)=>a+c[st],0);
+        const row = wsR.getRow(r);
+        row.height = 50;
+        row.getCell(1).value = idx+1;
+        row.getCell(2).value = s.name;
+        row.getCell(3).value = s.kelas || '-';
+        row.getCell(4).value = s.group_name;
+        row.getCell(5).value = c.hadir;
+        row.getCell(6).value = c.ijin;
+        row.getCell(7).value = c.sakit;
+        row.getCell(8).value = c.alpha;
+        row.getCell(9).value = c.terlambat;
+        row.getCell(10).value = { formula:`SUM(E${r}:I${r})`, result:total };
+        row.getCell(11).value = {
+          formula:`IF(J${r}=0,"-",(E${r}*${B.hadir}+I${r}*${B.terlambat}+F${r}*${B.ijin}+G${r}*${B.sakit}+H${r}*${B.alpha})/J${r})`,
+          result: nl.pct===null ? '-' : nl.pct/100
+        };
+        row.getCell(12).value = {
+          formula:`IF(J${r}=0,"-",IF(ROUND(K${r},3)>=${BATAS_SANGAT_BAIK/100},"Sangat Baik","Baik"))`,
+          result: nl.label
+        };
+        row.getCell(13).value = nl.desc;
+
+        for(let ci=1; ci<=LASTC; ci++){
+          const cell = row.getCell(ci);
+          cell.border = box;
+          cell.font = { name:FONT, size:11 };
+          cell.alignment = { vertical:'middle', horizontal: (ci===2||ci===13) ? 'left' : 'center', wrapText:(ci===2||ci===13), indent: (ci===2||ci===13) ? 1 : 0 };
+          if(idx % 2 === 1) cell.fill = fill(ZEBRA);
+        }
+        ['hadir','ijin','sakit','alpha','terlambat'].forEach((st,k)=>{
+          const cell = row.getCell(5+k);
+          cell.font = { name:FONT, size:11, bold:true, color:{ argb:ST_COLOR[st] } };
+        });
+        row.getCell(2).font = { name:FONT, size:11, bold:true };
+        row.getCell(11).numFmt = '0.0%';
+        row.getCell(12).font = { name:FONT, size:11, bold:true };
+        row.getCell(13).font = { name:FONT, size:10, color:{ argb:'FF4A5568' } };
+      });
+
+      // baris total
+      wsR.mergeCells(`A${R_TOTAL}:D${R_TOTAL}`);
+      const tl = wsR.getCell(`A${R_TOTAL}`);
+      tl.value = 'TOTAL';
+      const totKeys = ['hadir','ijin','sakit','alpha','terlambat'];
+      totKeys.forEach((st,k)=>{
+        const col = colL(5+k);
+        wsR.getCell(R_TOTAL, 5+k).value = { formula:`SUM(${col}${R_FIRST}:${col}${R_LAST})`, result: totals[st] };
+      });
+      wsR.getCell(R_TOTAL, 10).value = { formula:`SUM(J${R_FIRST}:J${R_LAST})`, result: STATUSES.reduce((a,st)=>a+totals[st],0) };
+      for(let ci=1; ci<=LASTC; ci++){
+        const cell = wsR.getCell(R_TOTAL, ci);
+        cell.font = { name:FONT, size:11, bold:true, color:{ argb:NAVY } };
+        cell.fill = fill('FFE3E7F4');
+        cell.alignment = { horizontal:'center', vertical:'middle' };
+        cell.border = { top:{ style:'medium', color:{ argb:NAVY } }, bottom:thin, left:thin, right:thin };
+      }
+      wsR.getRow(R_TOTAL).height = 24;
+
+      // pewarnaan otomatis kolom Nilai (ikut berubah bila angka diedit)
+      wsR.addConditionalFormatting({
+        ref:`L${R_FIRST}:L${R_LAST}`,
+        rules:[
+          { type:'cellIs', operator:'equal', formulae:['"Sangat Baik"'], style:{ font:{ bold:true, color:{ argb:ST_COLOR.hadir } }, fill:{ type:'pattern', pattern:'solid', bgColor:{ argb:ST_SOFT.hadir } } } },
+          { type:'cellIs', operator:'equal', formulae:['"Baik"'], style:{ font:{ bold:true, color:{ argb:ST_COLOR.ijin } }, fill:{ type:'pattern', pattern:'solid', bgColor:{ argb:ST_SOFT.ijin } } } }
+        ]
+      });
+      wsR.autoFilter = { from:{ row:R_HEAD, column:1 }, to:{ row:R_LAST, column:LASTC } };
+
+      // keterangan penilaian
+      let kr = R_TOTAL + 2;
+      wsR.mergeCells(`B${kr}:M${kr}`);
+      wsR.getCell(`B${kr}`).value = 'KETERANGAN PENILAIAN KEHADIRAN';
+      wsR.getCell(`B${kr}`).font = { name:FONT, size:11, bold:true, color:{ argb:NAVY } };
+      const notes = [
+        `Bobot tiap pertemuan: Hadir = ${B.hadir*100}%, Terlambat = ${B.terlambat*100}%, Ijin = ${B.ijin*100}%, Sakit = ${B.sakit*100}%, Alpha = ${B.alpha*100}%.`,
+        '% Kehadiran = jumlah bobot seluruh pertemuan yang tercatat dibagi total pertemuan yang tercatat.',
+        `Sangat Baik : % Kehadiran >= ${BATAS_SANGAT_BAIK}%.     Baik : % Kehadiran < ${BATAS_SANGAT_BAIK}%.`
+      ];
+      notes.forEach(t=>{
+        kr++;
+        wsR.mergeCells(`B${kr}:M${kr}`);
+        wsR.getCell(`B${kr}`).value = t;
+        wsR.getCell(`B${kr}`).font = { name:FONT, size:10, color:{ argb:'FF4A5568' } };
+        wsR.getCell(`B${kr}`).alignment = { indent:1 };
+      });
+
+      // ================== SHEET 2: MATRIKS KEHADIRAN ==================
+      const dates = Array.from(new Set(attData.map(r=>r.date))).sort();
+      const attMap = {};
+      attData.forEach(r=>{ attMap[r.student_id+'|'+r.date] = r.status; });
+      const D0 = 5;                          // kolom tanggal pertama
+      const DN = D0 + dates.length - 1;      // kolom tanggal terakhir
+      const T0 = Math.max(DN, D0 - 1) + 1;   // kolom total pertama (H,I,S,A,T)
+      const LASTM = T0 + 4;
+      const M_HEAD = 5, M_FIRST = 6, M_LAST = 5 + n;
+
+      const wsM = wb.addWorksheet('Matriks Kehadiran', {
+        views:[{ state:'frozen', xSplit:2, ySplit:M_HEAD, showGridLines:false }],
+        pageSetup:{ orientation:'landscape', paperSize:9, fitToPage:true, fitToWidth:1, fitToHeight:0 }
+      });
+      const mcols = [{ width:6 }, { width:30 }, { width:10 }, { width:9 }];
+      for(let i=0;i<dates.length;i++) mcols.push({ width:5.5 });
+      for(let i=0;i<5;i++) mcols.push({ width:7 });
+      wsM.columns = mcols;
+      buildTitle(wsM, Math.max(LASTM, 8), 'MATRIKS KEHADIRAN PER PERTEMUAN');
+
+      // legenda
+      wsM.getCell('B4').value = 'Keterangan:';
+      wsM.getCell('B4').font = { name:FONT, size:10, bold:true, color:{ argb:NAVY } };
+      wsM.getCell('B4').alignment = { horizontal:'right' };
+      wsM.mergeCells(`C4:${colL(Math.max(LASTM, 8))}4`);
+      const lg = wsM.getCell('C4');
+      lg.value = 'H = Hadir     I = Ijin     S = Sakit     A = Alpha     T = Terlambat';
+      lg.font = { name:FONT, size:10, bold:true, color:{ argb:'FF4A5568' } };
+      lg.alignment = { horizontal:'left', vertical:'middle', indent:1 };
+      wsM.getColumn(3).width = 12; wsM.getColumn(4).width = 12;
+      wsM.getRow(4).height = 20;
+
+      // header
+      ['No','Nama','Kelas','Kelompok'].forEach((h,i)=>{
+        const c = wsM.getCell(M_HEAD, i+1);
+        c.value = h;
+        c.font = { name:FONT, size:11, bold:true, color:{ argb:WHITE } };
+        c.fill = fill(NAVY);
+        c.alignment = { horizontal:'center', vertical:'middle' };
+        c.border = box;
+      });
+      dates.forEach((d,i)=>{
+        const c = wsM.getCell(M_HEAD, D0+i);
+        c.value = isoToDate(d);
+        c.numFmt = 'dd/mm/yy';
+        c.font = { name:FONT, size:9, bold:true, color:{ argb:WHITE } };
+        c.fill = fill(NAVY);
+        c.alignment = { horizontal:'center', vertical:'middle', textRotation:90 };
+        c.border = box;
+      });
+      totKeys.forEach((st,k)=>{
+        const c = wsM.getCell(M_HEAD, T0+k);
+        c.value = ST_CODE[st];
+        c.font = { name:FONT, size:11, bold:true, color:{ argb:WHITE } };
+        c.fill = fill(ST_COLOR[st]);
+        c.alignment = { horizontal:'center', vertical:'middle' };
+        c.border = box;
+      });
+      wsM.getRow(M_HEAD).height = dates.length ? 62 : 24;
+
+      // isi
+      studentData.forEach((s, idx)=>{
+        const r = M_FIRST + idx;
+        const row = wsM.getRow(r);
+        row.getCell(1).value = idx+1;
+        row.getCell(2).value = s.name;
+        row.getCell(3).value = s.kelas || '-';
+        row.getCell(4).value = s.group_name;
+        dates.forEach((d,i)=>{
+          const st = attMap[s.id+'|'+d];
+          if(st) row.getCell(D0+i).value = ST_CODE[st] || '';
+        });
+        totKeys.forEach((st,k)=>{
+          const val = counts[s.id][st];
+          if(dates.length){
+            row.getCell(T0+k).value = { formula:`COUNTIF(${colL(D0)}${r}:${colL(DN)}${r},"${ST_CODE[st]}")`, result: val };
+          }else{
+            row.getCell(T0+k).value = val;
+          }
+        });
+        for(let ci=1; ci<=LASTM; ci++){
+          const cell = row.getCell(ci);
+          cell.border = box;
+          cell.font = { name:FONT, size:10 };
+          cell.alignment = { horizontal: ci===2 ? 'left' : 'center', vertical:'middle', indent: ci===2 ? 1 : 0 };
+          if(idx % 2 === 1 && !(ci>=D0 && ci<=DN)) cell.fill = fill(ZEBRA);
+        }
+        row.getCell(2).font = { name:FONT, size:10, bold:true };
+        totKeys.forEach((st,k)=>{ row.getCell(T0+k).font = { name:FONT, size:10, bold:true, color:{ argb:ST_COLOR[st] } }; });
+      });
+      if(dates.length && n){
+        const ref = `${colL(D0)}${M_FIRST}:${colL(DN)}${M_LAST}`;
+        wsM.addConditionalFormatting({
+          ref,
+          rules: totKeys.map(st=>({
+            type:'cellIs', operator:'equal', formulae:[`"${ST_CODE[st]}"`],
+            style:{ font:{ bold:true, color:{ argb:WHITE } }, fill:{ type:'pattern', pattern:'solid', bgColor:{ argb:ST_COLOR[st] } } }
+          }))
+        });
+      }
+      if(!dates.length){
+        wsM.mergeCells(`B${M_LAST+2}:H${M_LAST+2}`);
+        wsM.getCell(`B${M_LAST+2}`).value = 'Belum ada data kehadiran pada periode ini.';
+        wsM.getCell(`B${M_LAST+2}`).font = { name:FONT, size:10, italic:true, color:{ argb:'FF6B7690' } };
+      }
+
+      // ================== SHEET 3: DETAIL HARIAN ==================
+      const wsD = wb.addWorksheet('Detail Harian', {
+        views:[{ state:'frozen', ySplit:1, showGridLines:false }],
+        pageSetup:{ orientation:'portrait', paperSize:9, fitToPage:true, fitToWidth:1, fitToHeight:0 }
+      });
+      wsD.columns = [{ width:7 }, { width:16 }, { width:32 }, { width:11 }, { width:11 }, { width:14 }];
+      ['No','Tanggal','Nama','Kelas','Kelompok','Status'].forEach((h,i)=>{
+        const c = wsD.getCell(1, i+1);
+        c.value = h;
+        c.font = { name:FONT, size:11, bold:true, color:{ argb:WHITE } };
+        c.fill = fill(NAVY);
+        c.alignment = { horizontal:'center', vertical:'middle' };
+        c.border = box;
+      });
+      wsD.getRow(1).height = 26;
+      const sById = {}; studentData.forEach(s=> sById[s.id] = s);
+      const detail = attData.filter(r=> sById[r.student_id]).slice().sort((a,b)=>{
+        if(a.date !== b.date) return a.date < b.date ? -1 : 1;
+        return sById[a.student_id].name.localeCompare(sById[b.student_id].name);
+      });
+      detail.forEach((r, idx)=>{
+        const s = sById[r.student_id];
+        const row = wsD.getRow(2+idx);
+        row.getCell(1).value = idx+1;
+        row.getCell(2).value = isoToDate(r.date);
+        row.getCell(2).numFmt = 'dd/mm/yyyy';
+        row.getCell(3).value = s.name;
+        row.getCell(4).value = s.kelas || '-';
+        row.getCell(5).value = s.group_name;
+        row.getCell(6).value = ST_NAME[r.status] || r.status;
+        for(let ci=1; ci<=6; ci++){
+          const cell = row.getCell(ci);
+          cell.border = box;
+          cell.font = { name:FONT, size:10.5 };
+          cell.alignment = { horizontal: ci===3 ? 'left' : 'center', vertical:'middle', indent: ci===3 ? 1 : 0 };
+          if(idx % 2 === 1) cell.fill = fill(ZEBRA);
+        }
+        if(ST_COLOR[r.status]){
+          row.getCell(6).font = { name:FONT, size:10.5, bold:true, color:{ argb:ST_COLOR[r.status] } };
+          row.getCell(6).fill = fill(ST_SOFT[r.status]);
+        }
+      });
+      if(detail.length) wsD.autoFilter = { from:{ row:1, column:1 }, to:{ row:1+detail.length, column:6 } };
+
+      // ---- simpan ----
+      const buf = await wb.xlsx.writeBuffer();
+      const blob = new Blob([buf], { type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      const fileSuffix = (dateFrom || dateTo) ? (dateFrom||'awal') + '_sd_' + (dateTo||'sekarang') : 'semua-tanggal';
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `rekap-absensi-${group}-${fileSuffix}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(()=>URL.revokeObjectURL(url), 2000);
+      showToast("Excel berhasil diunduh.");
+    }catch(err){
+      console.error('Export Excel error:', err);
+      showToast("Gagal membuat Excel: " + (err && err.message ? err.message : err));
     }
   };
 
