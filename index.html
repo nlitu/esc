@@ -932,6 +932,17 @@
     box-shadow:0 2px 8px rgba(0,0,0,.25);
   }
   .toast{ background:var(--primary) !important; color:#fff !important; border-radius:10px !important; border-left:3px solid var(--gold); box-shadow:0 6px 18px rgba(17,28,59,.3); }
+
+  /* nilai kehadiran */
+  .nilai-badge{ display:inline-block; padding:3px 10px; border-radius:999px; font-family:'Poppins',sans-serif; font-size:11px; font-weight:700; white-space:nowrap; }
+  .nilai-badge.sangat-baik{ background:var(--hadir-soft); color:var(--hadir); border:1px solid var(--hadir); }
+  .nilai-badge.baik{ background:var(--ijin-soft); color:var(--ijin); border:1px solid var(--ijin); }
+  .nilai-badge.none{ background:transparent; color:var(--muted); border:1px solid var(--border); }
+  .nilai-pct{ display:block; font-size:10.5px; color:var(--muted); margin-top:3px; font-weight:600; }
+  table.rekap-table td.cell-desc{ text-align:left; font-size:11.5px; color:var(--muted); min-width:230px; line-height:1.45; }
+  .nilai-info{ background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:12px 14px; margin-bottom:16px; font-size:12px; color:var(--text); line-height:1.55; }
+  .nilai-info b.t{ font-family:'Poppins',sans-serif; font-size:12px; color:var(--primary); display:block; margin-bottom:6px; }
+  .nilai-info ul{ margin:6px 0 0; padding-left:18px; }
 </style>
 </head>
 <body>
@@ -1033,6 +1044,14 @@
         <button type="button" class="s-clear" onclick="clearSearch('rekap')" aria-label="Hapus pencarian">✕</button>
       </div>
       <div class="summary-grid" id="summaryGrid"></div>
+      <div class="nilai-info">
+        <b class="t">📊 Kriteria Nilai Kehadiran</b>
+        Nilai dihitung dari bobot tiap pertemuan yang tercatat: <b>Hadir = 100%</b>, <b>Terlambat = 75%</b>, <b>Ijin/Sakit = 50%</b>, <b>Alpha = 0%</b>. Rata-rata bobot menjadi persentase kehadiran.
+        <ul>
+          <li><b>Sangat Baik</b>: persentase ≥ 85%</li>
+          <li><b>Baik</b>: persentase &lt; 85%</li>
+        </ul>
+      </div>
       <button class="btn export-pdf-btn" onclick="exportRekapPDF()">📄 Export ke PDF</button>
       <button class="btn delete-rekap-btn" onclick="deleteRekap()">🗑️ Hapus Rekap</button>
       <div style="overflow-x:auto;">
@@ -1046,6 +1065,8 @@
               <th>Sakit</th>
               <th>Alpha</th>
               <th>Terlmb.</th>
+              <th>Nilai</th>
+              <th style="text-align:left;">Deskripsi</th>
             </tr>
           </thead>
           <tbody id="rekapBody"></tbody>
@@ -1160,6 +1181,32 @@
   const PAGE_KEY = "myesc_current_page";
   const STATUSES = ["hadir","ijin","sakit","alpha","terlambat"];
   const STATUS_LABEL = { hadir:"Hadir", ijin:"Ijin", sakit:"Sakit", alpha:"Alpha", terlambat:"T.lmbt" };
+
+
+  // ---------- PENILAIAN KEHADIRAN ----------
+  // Bobot tiap status & batas nilai. Ubah di sini bila kriteria ingin disesuaikan.
+  const BOBOT_STATUS = { hadir:1, terlambat:0.75, ijin:0.5, sakit:0.5, alpha:0 };
+  const BATAS_SANGAT_BAIK = 85; // persen
+  function hitungNilai(c){
+    const total = STATUSES.reduce((a,st)=>a+c[st],0);
+    if(total === 0) return { label:'-', cls:'none', pct:null, desc:'Belum ada data kehadiran pada periode ini.' };
+    const poin = STATUSES.reduce((a,st)=>a+c[st]*BOBOT_STATUS[st],0);
+    const pct = Math.round(poin/total*1000)/10;
+    const sangatBaik = pct >= BATAS_SANGAT_BAIK;
+    const catatan = [];
+    if(c.terlambat) catatan.push(c.terlambat+'x terlambat');
+    if(c.alpha) catatan.push(c.alpha+'x alpha');
+    const izin = c.ijin + c.sakit;
+    if(izin) catatan.push(izin+'x ijin/sakit');
+    const ket = catatan.length ? ' ('+catatan.join(', ')+')' : '';
+    let desc;
+    if(sangatBaik){
+      desc = 'Hadir '+c.hadir+' dari '+total+' pertemuan'+ket+'. Sangat disiplin dan konsisten mengikuti kegiatan English Club. Pertahankan semangat belajarnya!';
+    }else{
+      desc = 'Hadir '+c.hadir+' dari '+total+' pertemuan'+ket+'. Kehadiran sudah baik, namun masih bisa ditingkatkan dengan lebih rutin dan tepat waktu agar manfaat belajar English Club lebih maksimal.';
+    }
+    return { label: sangatBaik ? 'Sangat Baik' : 'Baik', cls: sangatBaik ? 'sangat-baik' : 'baik', pct, desc };
+  }
 
   let supabase = null;
   let currentGroup = "A";
@@ -1343,7 +1390,7 @@
       if(!msg){
         msg = key === 'rekap' ? document.createElement('tr') : document.createElement('div');
         msg.id = noId;
-        if(key === 'rekap') msg.innerHTML = '<td colspan="7" class="no-search-result"></td>';
+        if(key === 'rekap') msg.innerHTML = '<td colspan="9" class="no-search-result"></td>';
         else msg.className = 'no-search-result';
       }
       const holder = key === 'rekap' ? msg.firstChild : msg;
@@ -1445,7 +1492,7 @@
     const myReq = ++rekapRequestSeq;
 
     if(!supabase){
-      body.innerHTML = '<tr><td colspan="7" class="empty-state">Supabase belum terhubung.</td></tr>';
+      body.innerHTML = '<tr><td colspan="9" class="empty-state">Supabase belum terhubung.</td></tr>';
       grid.innerHTML = '';
       return;
     }
@@ -1469,14 +1516,14 @@
 
     if(sErr){
       grid.innerHTML = '';
-      body.innerHTML = '<tr><td colspan="7" class="empty-state">'+sErr.message+'</td></tr>';
+      body.innerHTML = '<tr><td colspan="9" class="empty-state">'+sErr.message+'</td></tr>';
       if(reloadBtn) reloadBtn.classList.remove('loading');
       return;
     }
 
     if(!studentData || studentData.length===0){
       grid.innerHTML = '';
-      body.innerHTML = '<tr><td colspan="7" class="empty-state">Belum ada anggota.</td></tr>';
+      body.innerHTML = '<tr><td colspan="9" class="empty-state">Belum ada anggota.</td></tr>';
       if(reloadBtn) reloadBtn.classList.remove('loading');
       lastRekapData = { studentData: [], counts: {}, totals: { hadir:0, ijin:0, sakit:0, alpha:0, terlambat:0 }, group: filterAtRequest, dateFrom, dateTo };
       return;
@@ -1492,7 +1539,7 @@
 
     if(aErr){
       grid.innerHTML = '';
-      body.innerHTML = '<tr><td colspan="7" class="empty-state">'+aErr.message+'</td></tr>';
+      body.innerHTML = '<tr><td colspan="9" class="empty-state">'+aErr.message+'</td></tr>';
       if(reloadBtn) reloadBtn.classList.remove('loading');
       return;
     }
@@ -1520,10 +1567,13 @@
 
     body.innerHTML = studentData.map(s=>{
       const c = counts[s.id];
+      const n = hitungNilai(c);
       return `<tr>
         <td class="name-cell" data-name="${escapeHtml(s.name)}">${escapeHtml(s.name)} <span style="color:var(--muted);font-weight:400;">(${s.group_name})</span></td>
         <td>${s.kelas ? escapeHtml(s.kelas) : '-'}</td>
         <td class="cell-status cell-hadir">${c.hadir}</td><td class="cell-status cell-ijin">${c.ijin}</td><td class="cell-status cell-sakit">${c.sakit}</td><td class="cell-status cell-alpha">${c.alpha}</td><td class="cell-status cell-terlambat">${c.terlambat}</td>
+        <td><span class="nilai-badge ${n.cls}">${n.label}</span>${n.pct!==null?`<span class="nilai-pct">${n.pct}%</span>`:''}</td>
+        <td class="cell-desc">${escapeHtml(n.desc)}</td>
       </tr>`;
     }).join('');
 
@@ -1555,7 +1605,7 @@
     showToast("Membuat PDF...");
     const { studentData, counts, totals, group, dateFrom, dateTo } = lastRekapData;
 
-    const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+    const doc = new jsPDF({ unit: 'pt', format: 'a4', orientation: 'landscape' });
     if(typeof doc.autoTable !== 'function'){
       showToast("Gagal membuat PDF: plugin autoTable belum termuat. Cek koneksi internet lalu muat ulang halaman.");
       return;
@@ -1635,23 +1685,35 @@
       doc.text(sc.label, x + boxW/2, cursorY + 34, { align: 'center' });
     });
 
-    cursorY += 46 + 26;
+    cursorY += 46 + 18;
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9);
+    doc.setTextColor(dark[0], dark[1], dark[2]);
+    doc.text('Kriteria nilai:', margin, cursorY);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(muted[0], muted[1], muted[2]);
+    doc.text('Bobot Hadir 100%, Terlambat 75%, Ijin/Sakit 50%, Alpha 0%.  Sangat Baik: >= ' + BATAS_SANGAT_BAIK + '%   |   Baik: < ' + BATAS_SANGAT_BAIK + '%', margin + 62, cursorY);
+    cursorY += 16;
 
     // ---- Tabel detail per siswa ----
     const tableRows = studentData.map(s=>{
       const c = counts[s.id];
+      const n = hitungNilai(c);
       return [
         s.name,
         s.kelas || '-',
         s.group_name,
-        String(c.hadir), String(c.ijin), String(c.sakit), String(c.alpha), String(c.terlambat)
+        String(c.hadir), String(c.ijin), String(c.sakit), String(c.alpha), String(c.terlambat),
+        n.pct!==null ? n.label + ' (' + n.pct + '%)' : '-',
+        n.desc
       ];
     });
 
     doc.autoTable({
       startY: cursorY,
       margin: { left: margin, right: margin },
-      head: [['Nama', 'Kelas', 'Kel.', 'Hadir', 'Ijin', 'Sakit', 'Alpha', 'Terlmb.']],
+      head: [['Nama', 'Kelas', 'Kel.', 'Hadir', 'Ijin', 'Sakit', 'Alpha', 'Terlmb.', 'Nilai', 'Deskripsi']],
       body: tableRows,
       theme: 'grid',
       styles: { font: 'helvetica', fontSize: 9.5, cellPadding: 6, textColor: dark, lineColor: [225,230,230], lineWidth: 0.5 },
@@ -1661,7 +1723,16 @@
         1: { halign: 'center' },
         2: { halign: 'center' },
         3: { halign: 'center' }, 4: { halign: 'center' }, 5: { halign: 'center' },
-        6: { halign: 'center' }, 7: { halign: 'center' }
+        6: { halign: 'center' }, 7: { halign: 'center' },
+        8: { halign: 'center', cellWidth: 80, fontStyle: 'bold' },
+        9: { halign: 'left', cellWidth: 230, fontSize: 8.5 }
+      },
+      didParseCell: function(d){
+        if(d.section === 'body' && d.column.index === 8){
+          const t = String(d.cell.raw);
+          if(t.indexOf('Sangat Baik') === 0) d.cell.styles.textColor = [63,125,92];
+          else if(t.indexOf('Baik') === 0) d.cell.styles.textColor = [59,110,168];
+        }
       },
       alternateRowStyles: { fillColor: [247, 248, 248] },
       didDrawPage: function(data){
