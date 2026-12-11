@@ -1070,7 +1070,7 @@
               <th>Alpha</th>
               <th>Terlmb.</th>
               <th>Nilai</th>
-              <th style="text-align:left;">Deskripsi</th>
+              <th style="text-align:left;">Capaian</th>
             </tr>
           </thead>
           <tbody id="rekapBody"></tbody>
@@ -1192,24 +1192,31 @@
   // Bobot tiap status & batas nilai. Ubah di sini bila kriteria ingin disesuaikan.
   const BOBOT_STATUS = { hadir:1, terlambat:0.75, ijin:0.5, sakit:0.5, alpha:0 };
   const BATAS_SANGAT_BAIK = 85; // persen
-  function hitungNilai(c){
+  // Narasi capaian proses belajar (tanpa rincian kehadiran). Beberapa variasi
+  // dipilih secara tetap berdasarkan seed (id siswa) agar tidak monoton.
+  const CAPAIAN_SANGAT_BAIK = [
+    "Ananda sangat aktif dan antusias mengikuti proses pembelajaran English Club. Berani berlatih berbicara bahasa Inggris, menunjukkan perkembangan kosakata dan rasa percaya diri, serta mampu bekerja sama dengan baik dalam setiap kegiatan.",
+    "Ananda menunjukkan semangat belajar yang sangat baik selama kegiatan English Club. Konsisten mengikuti latihan speaking, listening, dan permainan bahasa, aktif berpartisipasi dalam diskusi, serta terus berkembang dalam penguasaan kosakata dan percakapan sederhana.",
+    "Ananda tampil sangat baik dalam proses kegiatan English Club. Disiplin, penuh inisiatif, berani mencoba menggunakan bahasa Inggris, dan menjadi contoh positif bagi teman-temannya dalam setiap aktivitas."
+  ];
+  const CAPAIAN_BAIK = [
+    "Ananda mengikuti proses pembelajaran English Club dengan baik. Mulai berani mencoba berbicara bahasa Inggris dan menunjukkan perkembangan kosakata; keaktifan dan konsistensi dalam mengikuti kegiatan masih dapat ditingkatkan.",
+    "Ananda menunjukkan sikap belajar yang baik dalam kegiatan English Club. Sudah mau berpartisipasi dalam latihan dan permainan bahasa, serta perlu lebih percaya diri dan rutin berlatih agar kemampuan berbahasa Inggrisnya semakin berkembang.",
+    "Ananda cukup baik mengikuti rangkaian kegiatan English Club. Mulai memahami materi dasar dan mau berlatih bersama teman; diharapkan lebih aktif bertanya dan berlatih agar capaian belajar semakin optimal."
+  ];
+  function pilihVariasi(list, seed){
+    const str = String(seed || '');
+    let h = 0;
+    for(let i=0;i<str.length;i++){ h = (h*31 + str.charCodeAt(i)) >>> 0; }
+    return list[h % list.length];
+  }
+  function hitungNilai(c, seed){
     const total = STATUSES.reduce((a,st)=>a+c[st],0);
-    if(total === 0) return { label:'-', cls:'none', pct:null, desc:'Belum ada data kehadiran pada periode ini.' };
+    if(total === 0) return { label:'-', cls:'none', pct:null, desc:'Capaian belum dapat dinilai karena belum ada data kegiatan pada periode ini.' };
     const poin = STATUSES.reduce((a,st)=>a+c[st]*BOBOT_STATUS[st],0);
     const pct = Math.round(poin/total*1000)/10;
     const sangatBaik = pct >= BATAS_SANGAT_BAIK;
-    const catatan = [];
-    if(c.terlambat) catatan.push(c.terlambat+'x terlambat');
-    if(c.alpha) catatan.push(c.alpha+'x alpha');
-    const izin = c.ijin + c.sakit;
-    if(izin) catatan.push(izin+'x ijin/sakit');
-    const ket = catatan.length ? ' ('+catatan.join(', ')+')' : '';
-    let desc;
-    if(sangatBaik){
-      desc = 'Hadir '+c.hadir+' dari '+total+' pertemuan'+ket+'. Sangat disiplin dan konsisten mengikuti kegiatan English Club. Pertahankan semangat belajarnya!';
-    }else{
-      desc = 'Hadir '+c.hadir+' dari '+total+' pertemuan'+ket+'. Kehadiran sudah baik, namun masih bisa ditingkatkan dengan lebih rutin dan tepat waktu agar manfaat belajar English Club lebih maksimal.';
-    }
+    const desc = pilihVariasi(sangatBaik ? CAPAIAN_SANGAT_BAIK : CAPAIAN_BAIK, seed);
     return { label: sangatBaik ? 'Sangat Baik' : 'Baik', cls: sangatBaik ? 'sangat-baik' : 'baik', pct, desc };
   }
 
@@ -1572,7 +1579,7 @@
 
     body.innerHTML = studentData.map(s=>{
       const c = counts[s.id];
-      const n = hitungNilai(c);
+      const n = hitungNilai(c, s.id);
       return `<tr>
         <td class="name-cell" data-name="${escapeHtml(s.name)}">${escapeHtml(s.name)} <span style="color:var(--muted);font-weight:400;">(${s.group_name})</span></td>
         <td>${s.kelas ? escapeHtml(s.kelas) : '-'}</td>
@@ -1704,7 +1711,7 @@
     // ---- Tabel detail per siswa ----
     const tableRows = studentData.map(s=>{
       const c = counts[s.id];
-      const n = hitungNilai(c);
+      const n = hitungNilai(c, s.id);
       return [
         s.name,
         s.kelas || '-',
@@ -1718,7 +1725,7 @@
     doc.autoTable({
       startY: cursorY,
       margin: { left: margin, right: margin },
-      head: [['Nama', 'Kelas', 'Kel.', 'Hadir', 'Ijin', 'Sakit', 'Alpha', 'Terlmb.', 'Nilai', 'Deskripsi']],
+      head: [['Nama', 'Kelas', 'Kel.', 'Hadir', 'Ijin', 'Sakit', 'Alpha', 'Terlmb.', 'Nilai', 'Capaian']],
       body: tableRows,
       theme: 'grid',
       styles: { font: 'helvetica', fontSize: 9.5, cellPadding: 6, textColor: dark, lineColor: [225,230,230], lineWidth: 0.5 },
@@ -1888,7 +1895,7 @@
       });
 
       // header tabel
-      const heads = ['No','Nama','Kelas','Kelompok','Hadir','Ijin','Sakit','Alpha','Terlambat','Total Pertemuan','% Kehadiran','Nilai','Deskripsi'];
+      const heads = ['No','Nama','Kelas','Kelompok','Hadir','Ijin','Sakit','Alpha','Terlambat','Total Pertemuan','% Kehadiran','Nilai','Capaian'];
       const headKey = [null,null,null,null,'hadir','ijin','sakit','alpha','terlambat',null,null,null,null];
       heads.forEach((h,i)=>{
         const c = wsR.getCell(R_HEAD, i+1);
@@ -1905,7 +1912,7 @@
       studentData.forEach((s, idx)=>{
         const r = R_FIRST + idx;
         const c = counts[s.id];
-        const nl = hitungNilai(c);
+        const nl = hitungNilai(c, s.id);
         const total = STATUSES.reduce((a,st)=>a+c[st],0);
         const row = wsR.getRow(r);
         row.height = 50;
