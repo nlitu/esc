@@ -1192,45 +1192,22 @@
   // Bobot tiap status & batas nilai. Ubah di sini bila kriteria ingin disesuaikan.
   const BOBOT_STATUS = { hadir:1, terlambat:0.75, ijin:0.5, sakit:0.5, alpha:0 };
   const BATAS_SANGAT_BAIK = 85; // persen
-  // Narasi capaian proses belajar (tanpa rincian kehadiran, tanpa kata "Ananda",
-  // diawali kata kerja). Dibedakan per kelompok; variasi dipilih tetap
-  // berdasarkan seed (id siswa) agar tidak monoton.
-  // Kelompok A: Guessing Word, Word Chain, Singing, Whispering Chain.
-  // Kelompok B: Storytelling dan Speech.
-  const CAPAIAN = {
-    A: {
-      sangatBaik: [
-        "Mengikuti kegiatan Guessing Word, Word Chain, Singing, dan Whispering Chain dengan sangat aktif dan antusias. Menebak kosakata dengan cepat, menyambung kata dengan tepat, menyanyikan lagu berbahasa Inggris dengan percaya diri, serta menyampaikan pesan berantai dengan jelas dan teliti.",
-        "Menunjukkan semangat yang sangat baik dalam permainan Guessing Word dan Word Chain. Menguasai banyak kosakata baru, melafalkan lirik lagu pada kegiatan Singing dengan baik, dan menyimak penuh perhatian saat Whispering Chain sehingga pesan tersampaikan dengan benar.",
-        "Berpartisipasi sangat baik dalam seluruh kegiatan Guessing Word, Word Chain, Singing, dan Whispering Chain. Berani menggunakan bahasa Inggris, melafalkan kata dengan jelas, bekerja sama dengan baik bersama teman, dan menjadi contoh positif bagi kelompok."
-      ],
-      baik: [
-        "Mengikuti kegiatan Guessing Word, Word Chain, Singing, dan Whispering Chain dengan baik. Mulai berani menebak dan menyambung kosakata; perlu meningkatkan keaktifan, ketepatan pelafalan, dan rasa percaya diri saat bernyanyi.",
-        "Menunjukkan sikap belajar yang baik dalam permainan Guessing Word dan Word Chain. Mulai memahami kosakata dasar dan mau mencoba Singing serta Whispering Chain; perlu berlatih lebih rutin agar pelafalan dan daya simak semakin berkembang.",
-        "Berpartisipasi cukup baik dalam kegiatan Guessing Word, Word Chain, Singing, dan Whispering Chain. Mulai mengikuti permainan bersama teman; perlu lebih aktif berbicara bahasa Inggris dan menambah kosakata agar hasil belajar semakin optimal."
-      ]
-    },
-    B: {
-      sangatBaik: [
-        "Mengikuti kegiatan Storytelling dan Speech dengan sangat aktif dan antusias. Menceritakan kisah berbahasa Inggris dengan runtut, menyampaikan pidato dengan percaya diri, serta melafalkan kata dengan jelas dan intonasi yang tepat.",
-        "Menunjukkan perkembangan yang sangat baik dalam Storytelling dan Speech. Menyusun cerita dan isi pidato dengan baik, memakai kosakata yang beragam, serta tampil di depan teman dengan berani dan penuh percaya diri.",
-        "Berpartisipasi sangat baik dalam kegiatan Storytelling dan Speech. Berani berbicara di depan kelas, mengekspresikan cerita dengan menarik, menyampaikan gagasan secara jelas, dan menjadi contoh positif bagi teman-temannya."
-      ],
-      baik: [
-        "Mengikuti kegiatan Storytelling dan Speech dengan baik. Mulai berani bercerita dan berpidato dalam bahasa Inggris; perlu meningkatkan kelancaran, ketepatan pelafalan, dan rasa percaya diri saat tampil.",
-        "Menunjukkan sikap belajar yang baik dalam Storytelling dan Speech. Mulai mampu menyusun cerita dan pidato sederhana; perlu berlatih lebih rutin agar kosakata dan intonasi semakin berkembang.",
-        "Berpartisipasi cukup baik dalam kegiatan Storytelling dan Speech. Mulai memahami struktur cerita dan pidato dasar; perlu lebih aktif berlatih berbicara di depan teman agar hasil belajar semakin optimal."
-      ]
-    }
-  };
+  // Narasi capaian kegiatan ekstrakurikuler English Club (umum, tidak menyebut
+  // kegiatan spesifik, tanpa kata "Ananda", diawali kata kerja). Variasi dipilih
+  // tetap berdasarkan seed (id siswa) agar tidak monoton.
   const CAPAIAN_UMUM = {
     sangatBaik: [
-      "Mengikuti proses pembelajaran English Club dengan sangat aktif dan antusias. Berani berlatih berbicara bahasa Inggris, menunjukkan perkembangan kosakata dan rasa percaya diri, serta bekerja sama dengan baik dalam setiap kegiatan."
+      "Mengikuti kegiatan ekstrakurikuler English Club dengan sangat aktif dan antusias. Menunjukkan semangat belajar yang tinggi, berani menggunakan bahasa Inggris, serta bekerja sama dengan baik bersama teman dalam setiap kegiatan.",
+      "Menunjukkan perkembangan yang sangat baik selama mengikuti ekstrakurikuler English Club. Menambah kosakata, meningkatkan kepercayaan diri dalam berbahasa Inggris, dan berpartisipasi aktif di setiap pertemuan.",
+      "Berpartisipasi sangat baik dalam kegiatan ekstrakurikuler English Club. Menunjukkan kedisiplinan dan inisiatif, berani mencoba berbicara bahasa Inggris, serta menjadi contoh positif bagi teman-temannya."
     ],
     baik: [
-      "Mengikuti proses pembelajaran English Club dengan baik. Mulai berani mencoba berbicara bahasa Inggris dan menunjukkan perkembangan kosakata; perlu meningkatkan keaktifan dan konsistensi dalam mengikuti kegiatan."
+      "Mengikuti kegiatan ekstrakurikuler English Club dengan baik. Mulai berani menggunakan bahasa Inggris; perlu meningkatkan keaktifan dan konsistensi dalam mengikuti kegiatan.",
+      "Menunjukkan sikap belajar yang baik selama mengikuti ekstrakurikuler English Club. Mau berpartisipasi bersama teman; perlu lebih percaya diri dan rutin berlatih agar kemampuan berbahasa Inggris semakin berkembang.",
+      "Berpartisipasi cukup baik dalam kegiatan ekstrakurikuler English Club. Mulai memahami materi dasar dan mau berlatih; perlu lebih aktif agar hasil belajar semakin optimal."
     ]
   };
+  const CAPAIAN = {};
   function pilihVariasi(list, seed){
     const str = String(seed || '');
     let h = 0;
