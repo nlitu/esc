@@ -1192,31 +1192,59 @@
   // Bobot tiap status & batas nilai. Ubah di sini bila kriteria ingin disesuaikan.
   const BOBOT_STATUS = { hadir:1, terlambat:0.75, ijin:0.5, sakit:0.5, alpha:0 };
   const BATAS_SANGAT_BAIK = 85; // persen
-  // Narasi capaian proses belajar (tanpa rincian kehadiran). Beberapa variasi
-  // dipilih secara tetap berdasarkan seed (id siswa) agar tidak monoton.
-  const CAPAIAN_SANGAT_BAIK = [
-    "Ananda sangat aktif dan antusias mengikuti proses pembelajaran English Club. Berani berlatih berbicara bahasa Inggris, menunjukkan perkembangan kosakata dan rasa percaya diri, serta mampu bekerja sama dengan baik dalam setiap kegiatan.",
-    "Ananda menunjukkan semangat belajar yang sangat baik selama kegiatan English Club. Konsisten mengikuti latihan speaking, listening, dan permainan bahasa, aktif berpartisipasi dalam diskusi, serta terus berkembang dalam penguasaan kosakata dan percakapan sederhana.",
-    "Ananda tampil sangat baik dalam proses kegiatan English Club. Disiplin, penuh inisiatif, berani mencoba menggunakan bahasa Inggris, dan menjadi contoh positif bagi teman-temannya dalam setiap aktivitas."
-  ];
-  const CAPAIAN_BAIK = [
-    "Ananda mengikuti proses pembelajaran English Club dengan baik. Mulai berani mencoba berbicara bahasa Inggris dan menunjukkan perkembangan kosakata; keaktifan dan konsistensi dalam mengikuti kegiatan masih dapat ditingkatkan.",
-    "Ananda menunjukkan sikap belajar yang baik dalam kegiatan English Club. Sudah mau berpartisipasi dalam latihan dan permainan bahasa, serta perlu lebih percaya diri dan rutin berlatih agar kemampuan berbahasa Inggrisnya semakin berkembang.",
-    "Ananda cukup baik mengikuti rangkaian kegiatan English Club. Mulai memahami materi dasar dan mau berlatih bersama teman; diharapkan lebih aktif bertanya dan berlatih agar capaian belajar semakin optimal."
-  ];
+  // Narasi capaian proses belajar (tanpa rincian kehadiran, tanpa kata "Ananda",
+  // diawali kata kerja). Dibedakan per kelompok; variasi dipilih tetap
+  // berdasarkan seed (id siswa) agar tidak monoton.
+  // Kelompok A: Guessing Word, Word Chain, Singing, Whispering Chain.
+  // Kelompok B: Storytelling dan Speech.
+  const CAPAIAN = {
+    A: {
+      sangatBaik: [
+        "Mengikuti kegiatan Guessing Word, Word Chain, Singing, dan Whispering Chain dengan sangat aktif dan antusias. Menebak kosakata dengan cepat, menyambung kata dengan tepat, menyanyikan lagu berbahasa Inggris dengan percaya diri, serta menyampaikan pesan berantai dengan jelas dan teliti.",
+        "Menunjukkan semangat yang sangat baik dalam permainan Guessing Word dan Word Chain. Menguasai banyak kosakata baru, melafalkan lirik lagu pada kegiatan Singing dengan baik, dan menyimak penuh perhatian saat Whispering Chain sehingga pesan tersampaikan dengan benar.",
+        "Berpartisipasi sangat baik dalam seluruh kegiatan Guessing Word, Word Chain, Singing, dan Whispering Chain. Berani menggunakan bahasa Inggris, melafalkan kata dengan jelas, bekerja sama dengan baik bersama teman, dan menjadi contoh positif bagi kelompok."
+      ],
+      baik: [
+        "Mengikuti kegiatan Guessing Word, Word Chain, Singing, dan Whispering Chain dengan baik. Mulai berani menebak dan menyambung kosakata; perlu meningkatkan keaktifan, ketepatan pelafalan, dan rasa percaya diri saat bernyanyi.",
+        "Menunjukkan sikap belajar yang baik dalam permainan Guessing Word dan Word Chain. Mulai memahami kosakata dasar dan mau mencoba Singing serta Whispering Chain; perlu berlatih lebih rutin agar pelafalan dan daya simak semakin berkembang.",
+        "Berpartisipasi cukup baik dalam kegiatan Guessing Word, Word Chain, Singing, dan Whispering Chain. Mulai mengikuti permainan bersama teman; perlu lebih aktif berbicara bahasa Inggris dan menambah kosakata agar hasil belajar semakin optimal."
+      ]
+    },
+    B: {
+      sangatBaik: [
+        "Mengikuti kegiatan Storytelling dan Speech dengan sangat aktif dan antusias. Menceritakan kisah berbahasa Inggris dengan runtut, menyampaikan pidato dengan percaya diri, serta melafalkan kata dengan jelas dan intonasi yang tepat.",
+        "Menunjukkan perkembangan yang sangat baik dalam Storytelling dan Speech. Menyusun cerita dan isi pidato dengan baik, memakai kosakata yang beragam, serta tampil di depan teman dengan berani dan penuh percaya diri.",
+        "Berpartisipasi sangat baik dalam kegiatan Storytelling dan Speech. Berani berbicara di depan kelas, mengekspresikan cerita dengan menarik, menyampaikan gagasan secara jelas, dan menjadi contoh positif bagi teman-temannya."
+      ],
+      baik: [
+        "Mengikuti kegiatan Storytelling dan Speech dengan baik. Mulai berani bercerita dan berpidato dalam bahasa Inggris; perlu meningkatkan kelancaran, ketepatan pelafalan, dan rasa percaya diri saat tampil.",
+        "Menunjukkan sikap belajar yang baik dalam Storytelling dan Speech. Mulai mampu menyusun cerita dan pidato sederhana; perlu berlatih lebih rutin agar kosakata dan intonasi semakin berkembang.",
+        "Berpartisipasi cukup baik dalam kegiatan Storytelling dan Speech. Mulai memahami struktur cerita dan pidato dasar; perlu lebih aktif berlatih berbicara di depan teman agar hasil belajar semakin optimal."
+      ]
+    }
+  };
+  const CAPAIAN_UMUM = {
+    sangatBaik: [
+      "Mengikuti proses pembelajaran English Club dengan sangat aktif dan antusias. Berani berlatih berbicara bahasa Inggris, menunjukkan perkembangan kosakata dan rasa percaya diri, serta bekerja sama dengan baik dalam setiap kegiatan."
+    ],
+    baik: [
+      "Mengikuti proses pembelajaran English Club dengan baik. Mulai berani mencoba berbicara bahasa Inggris dan menunjukkan perkembangan kosakata; perlu meningkatkan keaktifan dan konsistensi dalam mengikuti kegiatan."
+    ]
+  };
   function pilihVariasi(list, seed){
     const str = String(seed || '');
     let h = 0;
     for(let i=0;i<str.length;i++){ h = (h*31 + str.charCodeAt(i)) >>> 0; }
     return list[h % list.length];
   }
-  function hitungNilai(c, seed){
+  function hitungNilai(c, seed, group){
     const total = STATUSES.reduce((a,st)=>a+c[st],0);
-    if(total === 0) return { label:'-', cls:'none', pct:null, desc:'Capaian belum dapat dinilai karena belum ada data kegiatan pada periode ini.' };
+    if(total === 0) return { label:'-', cls:'none', pct:null, desc:'Belum dapat dinilai karena belum ada data kegiatan pada periode ini.' };
     const poin = STATUSES.reduce((a,st)=>a+c[st]*BOBOT_STATUS[st],0);
     const pct = Math.round(poin/total*1000)/10;
     const sangatBaik = pct >= BATAS_SANGAT_BAIK;
-    const desc = pilihVariasi(sangatBaik ? CAPAIAN_SANGAT_BAIK : CAPAIAN_BAIK, seed);
+    const set = CAPAIAN[String(group||'').toUpperCase()] || CAPAIAN_UMUM;
+    const desc = pilihVariasi(sangatBaik ? set.sangatBaik : set.baik, seed);
     return { label: sangatBaik ? 'Sangat Baik' : 'Baik', cls: sangatBaik ? 'sangat-baik' : 'baik', pct, desc };
   }
 
@@ -1579,7 +1607,7 @@
 
     body.innerHTML = studentData.map(s=>{
       const c = counts[s.id];
-      const n = hitungNilai(c, s.id);
+      const n = hitungNilai(c, s.id, s.group_name);
       return `<tr>
         <td class="name-cell" data-name="${escapeHtml(s.name)}">${escapeHtml(s.name)} <span style="color:var(--muted);font-weight:400;">(${s.group_name})</span></td>
         <td>${s.kelas ? escapeHtml(s.kelas) : '-'}</td>
@@ -1711,7 +1739,7 @@
     // ---- Tabel detail per siswa ----
     const tableRows = studentData.map(s=>{
       const c = counts[s.id];
-      const n = hitungNilai(c, s.id);
+      const n = hitungNilai(c, s.id, s.group_name);
       return [
         s.name,
         s.kelas || '-',
@@ -1912,7 +1940,7 @@
       studentData.forEach((s, idx)=>{
         const r = R_FIRST + idx;
         const c = counts[s.id];
-        const nl = hitungNilai(c, s.id);
+        const nl = hitungNilai(c, s.id, s.group_name);
         const total = STATUSES.reduce((a,st)=>a+c[st],0);
         const row = wsR.getRow(r);
         row.height = 50;
